@@ -138,11 +138,13 @@ load test_helper
     ! grep -q "new file mode" "$p"
 }
 
-@test "rgb30 alone builds the OpenGL ES 3D raster" {
-    # dArkOS ships the Mali-G52 blob with OpenGL ES 3.2. The override lands
-    # after DSP_CMAKE_COMMON on the cmake line, so it wins over GLES=OFF.
+@test "rgb30 alone builds the GPU tiers" {
+    # dArkOS ships the Mali-G52 blob with OpenGL ES 3.2 and Vulkan 1.3. The
+    # override lands after DSP_CMAKE_COMMON on the cmake line, so it wins over
+    # GLES=OFF and VULKAN=OFF, and the image pins the Vulkan headers.
     mk DSP_CMAKE_rgb30
-    [ "$output" = "-DDSPERATE_GLES=ON" ]
+    [ "$output" = "-DDSPERATE_GLES=ON -DDSPERATE_VULKAN=ON" ]
+    grep -q 'libvulkan-dev' "$REPO_ROOT/scripts/rgb30-toolchain.Dockerfile"
     for p in tg5040 tg5050 h700; do
         mk "DSP_CMAKE_$p"
         [ -z "$output" ]

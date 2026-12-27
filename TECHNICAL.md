@@ -70,7 +70,7 @@ All three are upstream options that default on, and all three are set explicitly
 
 `DSPERATE_VULKAN=OFF`. Upstream's Vulkan presenter and 3D raster can run on some of these SoCs, but upstream's `find_path` for `vulkan/vulkan.h` deliberately looks outside the sysroot, so left alone the tier would be compiled in or out depending on whether the toolchain image happens to carry the headers.
 
-`DSPERATE_GLES=OFF`. Since v4.2.0 upstream builds an OpenGL ES 3D raster by default, for devices without Vulkan, and loads `libEGL`/`libGLESv2` at run time. Off keeps 3D on the software raster the pak has always shipped. rgb30 overrides it to ON (`DSP_CMAKE_rgb30`, see The RGB30). At v4.4.2 upstream's build with it off does not compile, which patch 0007 fixes.
+`DSPERATE_GLES=OFF`. Since v4.2.0 upstream builds an OpenGL ES 3D raster by default, for devices without Vulkan, and loads `libEGL`/`libGLESv2` at run time. Off keeps 3D on the software raster the pak has always shipped. rgb30 overrides it and `DSPERATE_VULKAN` to ON (`DSP_CMAKE_rgb30`, see The RGB30). At v4.4.2 upstream's build with it off does not compile, which patch 0007 fixes.
 
 The SDL frontend needs SDL 2.0.18 at least: v4.4.2 calls `SDL_GetTicks64` and `SDL_GameControllerHasRumble` unguarded. Every sysroot is newer (h700's is 2.28.5), and `scripts/docker-env.sh` checks the floor before a build starts.
 
@@ -180,13 +180,18 @@ but has no button wired to it. That leaves no MENU, so `DSP_MAP_RGB30` makes R3 
 L2 or L3, so nothing else wants R3. dArkOS's own `gamecontrollerdb.txt` has the same numbers, but
 names A and B by their labels; the pak's body is positional like every other.
 
-The RGB30 alone builds the OpenGL ES 3D raster (`DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON`, passed
-after `DSP_CMAKE_COMMON`). dArkOS ships Rockchip's Mali-G52 blob (`libmali-bifrost-g52-g29p1`), which
-provides OpenGL ES 3.2 with compute, more than the raster's 3.1. Nothing changes until the player turns
-on GPU 3D in the pause menu (`video.gpu3d`, off by default); if EGL or the context fails, the raster
-declines and 3D stays on the CPU. The same blob is also a Vulkan 1.3 driver (dArkOS's
-`rk_vk.json`), which the Vulkan tier could use; that needs the Vulkan headers in the build image and
-has not been tried.
+The RGB30 alone builds the GPU tiers (`DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON -DDSPERATE_VULKAN=ON`,
+passed after `DSP_CMAKE_COMMON`). dArkOS ships Rockchip's Mali-G52 blob (`libmali-bifrost-g52-g29p1`),
+which is an OpenGL ES 3.2 driver with compute (the GLES raster needs 3.1) and, through dArkOS's
+`rk_vk.json`, a Vulkan 1.3 driver. The rgb30 image installs `libvulkan-dev` so the Vulkan tier is
+decided by the Makefile rather than by header detection; nothing links libvulkan, DSperate dlopens it.
+Vulkan scales and lays out the screens (`video.gpu_present`, on by default) and is the first choice
+for the 3D raster, which stays off until the player turns on GPU 3D (`video.gpu3d`); GLES is the
+second. Each tier declines to the CPU path if its driver fails at run time. On hardware (Pokémon
+White, Mario Kart DS) the Vulkan present imports the KMS scanout buffers (about 2.8 ms a frame),
+the Vulkan raster runs at 2x with 4x MSAA, and its pipeline cache brings the first frame to about
+1 s after launch; the GLES raster also works, at 1x, but compiles its shaders on every start
+(about 11 s).
 
 ### The artifact contract
 

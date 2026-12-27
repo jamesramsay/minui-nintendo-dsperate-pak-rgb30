@@ -10,12 +10,14 @@
 # Makefile reads: CROSS_ROOT (only its include/ is used, and /usr/include there
 # would break libstdc++'s #include_next, so it is an empty directory), an
 # empty CMAKE_TOOLCHAIN_FILE for a native build, CC for dsp-pad-guid and
-# READELF for check-abi.sh.
+# READELF for check-abi.sh. libvulkan-dev supplies only the headers for the
+# Vulkan tier: DSperate dlopens libvulkan on the device, which dArkOS ships
+# with the Mali-G52 blob as its driver (rk_vk.json).
 FROM --platform=linux/arm64 debian:trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build pkg-config git ca-certificates wget \
-        libsdl2-dev \
+        libsdl2-dev libvulkan-dev \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/rgb30/include
 

@@ -137,10 +137,12 @@ DSP_CMAKE_COMMON := \
 	-DDSPERATE_PGO=$(DSPERATE_PGO)
 
 # Per-platform overrides, passed after DSP_CMAKE_COMMON so they win.
-# rgb30: dArkOS ships the Mali-G52 blob with OpenGL ES 3.2, so the GLES 3D
-#   raster is built. It only runs once video.gpu3d is turned on, and falls back
-#   to the software raster if EGL or the context fails at run time.
-DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON
+# rgb30: dArkOS's Mali-G52 blob is both an OpenGL ES 3.2 and a Vulkan 1.3
+#   driver, so both GPU tiers are built; the image pins the Vulkan headers.
+#   Vulkan presents (video.gpu_present, on by default) and is tried first for
+#   the 3D raster (video.gpu3d, off by default), then GLES; each falls back to
+#   the CPU if its driver fails at run time.
+DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON -DDSPERATE_VULKAN=ON
 
 # DSperate uses std::thread but never links Threads::Threads. Upstream never
 # notices because glibc 2.34 folded libpthread into libc; below that it is a
