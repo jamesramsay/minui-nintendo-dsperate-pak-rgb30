@@ -138,6 +138,18 @@ load test_helper
     ! grep -q "new file mode" "$p"
 }
 
+@test "rgb30 alone builds the OpenGL ES 3D raster" {
+    # dArkOS ships the Mali-G52 blob with OpenGL ES 3.2. The override lands
+    # after DSP_CMAKE_COMMON on the cmake line, so it wins over GLES=OFF.
+    mk DSP_CMAKE_rgb30
+    [ "$output" = "-DDSPERATE_GLES=ON" ]
+    for p in tg5040 tg5050 h700; do
+        mk "DSP_CMAKE_$p"
+        [ -z "$output" ]
+    done
+    grep -q 'DSP_CMAKE_COMMON) $(DSP_CMAKE_$(1))' "$REPO_ROOT/Makefile"
+}
+
 @test "the shipping build requires the recompiler and the NEON kernels" {
     mk DSP_CMAKE_COMMON
     [[ "$output" == *"-DDSPERATE_JIT=ON"* ]]

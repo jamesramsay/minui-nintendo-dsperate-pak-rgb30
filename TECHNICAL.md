@@ -70,7 +70,7 @@ All three are upstream options that default on, and all three are set explicitly
 
 `DSPERATE_VULKAN=OFF`. Upstream's Vulkan presenter and 3D raster can run on some of these SoCs, but upstream's `find_path` for `vulkan/vulkan.h` deliberately looks outside the sysroot, so left alone the tier would be compiled in or out depending on whether the toolchain image happens to carry the headers.
 
-`DSPERATE_GLES=OFF`. Since v4.2.0 upstream builds an OpenGL ES 3D raster by default, for devices without Vulkan, and loads `libEGL`/`libGLESv2` at run time. Off keeps 3D on the software raster the pak has always shipped. At v4.4.2 upstream's build with it off does not compile, which patch 0007 fixes.
+`DSPERATE_GLES=OFF`. Since v4.2.0 upstream builds an OpenGL ES 3D raster by default, for devices without Vulkan, and loads `libEGL`/`libGLESv2` at run time. Off keeps 3D on the software raster the pak has always shipped. rgb30 overrides it to ON (`DSP_CMAKE_rgb30`, see The RGB30). At v4.4.2 upstream's build with it off does not compile, which patch 0007 fixes.
 
 The SDL frontend needs SDL 2.0.18 at least: v4.4.2 calls `SDL_GetTicks64` and `SDL_GameControllerHasRumble` unguarded. Every sysroot is newer (h700's is 2.28.5), and `scripts/docker-env.sh` checks the floor before a build starts.
 
@@ -179,6 +179,14 @@ but has no button wired to it. That leaves no MENU, so `DSP_MAP_RGB30` makes R3 
 `PROFILE_LABELS` has the pause menu call it R3. The right stick moves the pen and the pen taps on
 L2 or L3, so nothing else wants R3. dArkOS's own `gamecontrollerdb.txt` has the same numbers, but
 names A and B by their labels; the pak's body is positional like every other.
+
+The RGB30 alone builds the OpenGL ES 3D raster (`DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON`, passed
+after `DSP_CMAKE_COMMON`). dArkOS ships Rockchip's Mali-G52 blob (`libmali-bifrost-g52-g29p1`), which
+provides OpenGL ES 3.2 with compute, more than the raster's 3.1. Nothing changes until the player turns
+on GPU 3D in the pause menu (`video.gpu3d`, off by default); if EGL or the context fails, the raster
+declines and 3D stays on the CPU. The same blob is also a Vulkan 1.3 driver (dArkOS's
+`rk_vk.json`), which the Vulkan tier could use; that needs the Vulkan headers in the build image and
+has not been tried.
 
 ### The artifact contract
 

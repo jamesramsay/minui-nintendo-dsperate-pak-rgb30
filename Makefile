@@ -136,6 +136,12 @@ DSP_CMAKE_COMMON := \
 	-DDSPERATE_GLES=OFF \
 	-DDSPERATE_PGO=$(DSPERATE_PGO)
 
+# Per-platform overrides, passed after DSP_CMAKE_COMMON so they win.
+# rgb30: dArkOS ships the Mali-G52 blob with OpenGL ES 3.2, so the GLES 3D
+#   raster is built. It only runs once video.gpu3d is turned on, and falls back
+#   to the software raster if EGL or the context fails at run time.
+DSP_CMAKE_rgb30 := -DDSPERATE_GLES=ON
+
 # DSperate uses std::thread but never links Threads::Threads. Upstream never
 # notices because glibc 2.34 folded libpthread into libc; below that it is a
 # real library. CMAKE_EXE_LINKER_FLAGS lands AHEAD of the objects that reference
@@ -185,7 +191,7 @@ verify-pin: $(SRC)/DSperate
 define DSP_BUILD
 	mkdir -p $(BUILD)/$(1)
 	$(DOCKER_RUN_$(1)) bash -c 'set -euo pipefail; \
-	  cmake -S /build/src/DSperate -B /build/build/$(1) $(DSP_CMAKE_COMMON) \
+	  cmake -S /build/src/DSperate -B /build/build/$(1) $(DSP_CMAKE_COMMON) $(DSP_CMAKE_$(1)) \
 	    -DCMAKE_TOOLCHAIN_FILE="$$CMAKE_TOOLCHAIN_FILE" \
 	    -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/build/build/$(1)/out \
 	    -DCMAKE_C_FLAGS="-I$$CROSS_ROOT/include/ $(2) -pthread" \
@@ -354,11 +360,12 @@ dist-common: clone
 		$(SRC)/DSperate/src/core/state/state.h)"; \
 		test -n "$$v" || { echo "error: OLDEST_READABLE_VERSION not found in state.h"; exit 1; }; \
 		printf '%s' "$$v" > $(DIST)/dsperate.state-version
-	@printf 'repo %s\ntag %s\ncommit %s\npatches %s\nflags %s\n' \
+	@printf 'repo %s\ntag %s\ncommit %s\npatches %s\nflags %s\noverrides %s\n' \
 		"$(DSPERATE_REPO)" "$(DSPERATE_TAG)" \
 		"$$(cd $(SRC)/DSperate && git rev-parse HEAD)" \
 		"$$(cd $(PATCHES) && ls *.patch | tr '\n' ' ')" \
-		"$(DSP_CMAKE_COMMON)" > $(DIST)/dsperate.build-info
+		"$(DSP_CMAKE_COMMON)" \
+		"$(strip $(foreach p,$(PLATFORMS),$(if $(DSP_CMAKE_$(p)),$(p): $(DSP_CMAKE_$(p)))))" > $(DIST)/dsperate.build-info
 
 dist:
 	$(MAKE) dist-tg5040
