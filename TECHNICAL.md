@@ -186,12 +186,18 @@ which is an OpenGL ES 3.2 driver with compute (the GLES raster needs 3.1) and, t
 `rk_vk.json`, a Vulkan 1.3 driver. The rgb30 image installs `libvulkan-dev` so the Vulkan tier is
 decided by the Makefile rather than by header detection; nothing links libvulkan, DSperate dlopens it.
 Vulkan scales and lays out the screens (`video.gpu_present`, on by default) and is the first choice
-for the 3D raster, which stays off until the player turns on GPU 3D (`video.gpu3d`); GLES is the
-second. Each tier declines to the CPU path if its driver fails at run time. On hardware (Pokémon
+for the 3D raster (`video.gpu3d`), GLES the second. Upstream ships GPU 3D off; rgb30 starts with
+it on through `PROFILE_DEFAULTS` (below). Each tier declines to the CPU path if its driver fails at run time. On hardware (Pokémon
 White, Mario Kart DS) the Vulkan present imports the KMS scanout buffers (about 2.8 ms a frame),
 the Vulkan raster runs at 2x with 4x MSAA, and its pipeline cache brings the first frame to about
 1 s after launch; the GLES raster also works, at 1x, but compiles its shaders on every start
 (about 11 s).
+
+`PROFILE_DEFAULTS` holds settings a platform starts with, as `section.key=value` pairs.
+`dsp_apply_defaults` writes each one into the config, under its section, only while the config has
+no value for that key. DSperate writes a pause-menu change back as that same key, so turning GPU 3D
+off sticks, and a config seeded before the default existed gains it once. Only rgb30 sets one
+(`video.gpu3d=true`).
 
 ### The artifact contract
 

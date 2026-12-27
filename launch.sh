@@ -179,6 +179,52 @@ dsp_seed_config() {
     sync
 }
 
+# The platform's starting settings (PROFILE_DEFAULTS), added to the config
+# while it has no value for them: a value the player sets in the pause menu,
+# which DSperate writes back as section.key, is never overwritten. One awk pass
+# that leaves the file alone when there is nothing to add.
+dsp_apply_defaults() {
+    [ -n "$PROFILE_DEFAULTS" ] || return 0
+    [ -f "$DSP_CONFIG" ] || return 0
+
+    if awk -v out="$DSP_CONFIG.tmp" -v path="$DSP_CONFIG" -v defaults="$PROFILE_DEFAULTS" '
+        function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+        { lines[++n] = $0 }
+        /^[[:space:]]*\[/ {
+            section = trim($0)
+            section = trim(substr(section, 2, length(section) - 2))
+            if (!(section in header)) header[section] = n
+            next
+        }
+        index($0, "=") && $0 !~ /^[[:space:]]*[#;]/ {
+            has[section "." trim(substr($0, 1, index($0, "=") - 1))] = 1
+        }
+        END {
+            count = split(defaults, pairs, " ")
+            for (i = 1; i <= count; i++) {
+                eq = index(pairs[i], "=")
+                full = substr(pairs[i], 1, eq - 1)
+                if (full in has) continue
+                dot = index(full, ".")
+                sec = substr(full, 1, dot - 1)
+                entry = substr(full, dot + 1) " = " substr(pairs[i], eq + 1)
+                if (sec in header) under[header[sec]] = under[header[sec]] entry "\n"
+                else tail = tail "\n[" sec "]\n" entry "\n"
+                added[++m] = full " = " substr(pairs[i], eq + 1)
+            }
+            if (!m) exit 1
+            for (i = 1; i <= n; i++) {
+                print lines[i] > out
+                if (i in under) printf "%s", under[i] > out
+            }
+            if (tail != "") printf "%s", tail > out
+            for (j = 1; j <= m; j++) printf "Defaulting %s in %s\n", added[j], path
+        }
+    ' "$DSP_CONFIG"; then
+        mv -f "$DSP_CONFIG.tmp" "$DSP_CONFIG"
+    fi
+}
+
 # The profiles are seeded once, so a config from an older pak gains what the
 # profiles have since added, once:
 #   - a bare MENU tap opens the pause menu, as it does in minarch;
@@ -456,6 +502,7 @@ main() {
 
     dsp_seed_config
     dsp_migrate_config
+    dsp_apply_defaults
     dsp_mark "config ready"
     dsp_detect_style
     dsp_mark "style read"

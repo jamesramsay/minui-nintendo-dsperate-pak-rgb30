@@ -20,6 +20,8 @@ Use the correct platform for your device. The `h700`, `tg5050` and `rgb30` platf
 
 The RGB30 has no MENU button, so on that device R3 (pressing the right stick in) does MENU's job everywhere below, and the pause menu calls it R3.
 
+The RGB30 draws DS 3D on its GPU (Vulkan, with OpenGL ES as the fallback) from the first launch, which allows GPU 3D SCALE and ANTI-ALIASING in the pause menu. Turning GPU 3D off there sticks.
+
 On `h700`, NextUI rc11 changed the button numbers SDL apps see. The pak detects which numbering the running NextUI uses, so both rc11 and later and earlier releases get the right buttons.
 
 ## Installation

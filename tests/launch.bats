@@ -145,6 +145,46 @@ setup_h700_pad() {
     [ -z "$MINUI_SUSPEND" ]
 }
 
+@test "rgb30 starts with GPU 3D on" {
+    dsp_platform_profile rgb30 ""
+    dsp_seed_config
+    dsp_apply_defaults
+    [ "$(sed -n '/^\[video\]/,/^\[/p' "$DSP_CONFIG" | grep -c '^gpu3d = true$')" -eq 1 ]
+    # Once: a second launch has nothing to add.
+    cp "$DSP_CONFIG" "$BATS_TEST_TMPDIR/defaulted.ini"
+    dsp_apply_defaults
+    cmp -s "$DSP_CONFIG" "$BATS_TEST_TMPDIR/defaulted.ini"
+}
+
+@test "a player's own GPU 3D setting is kept, even off" {
+    PROFILE_DEFAULTS="video.gpu3d=true"
+    printf '[video]\nfullscreen = true\ngpu3d = false\n' >"$DSP_CONFIG"
+    dsp_apply_defaults
+    ! grep -q '^gpu3d = true$' "$DSP_CONFIG"
+    grep -q '^gpu3d = false$' "$DSP_CONFIG"
+}
+
+@test "a default lands in its own section, which is made if missing" {
+    PROFILE_DEFAULTS="video.gpu3d=true audio.mic=false"
+    printf '[audio]\n# mic = true\n\n[emu]\ngpu3d = false\n' >"$DSP_CONFIG"
+    dsp_apply_defaults
+    # A commented-out key and the same key in another section do not count.
+    [ "$(sed -n '/^\[audio\]/,/^\[emu\]/p' "$DSP_CONFIG" | grep -c '^mic = false$')" -eq 1 ]
+    [ "$(sed -n '/^\[video\]/,$p' "$DSP_CONFIG" | grep -c '^gpu3d = true$')" -eq 1 ]
+    grep -q '^gpu3d = false$' "$DSP_CONFIG"
+}
+
+@test "only rgb30 has starting settings" {
+    for p in tg5040 tg5050 h700; do
+        dsp_platform_profile "$p" ""
+        [ -z "$PROFILE_DEFAULTS" ]
+    done
+    printf '[video]\n' >"$DSP_CONFIG"
+    cp "$DSP_CONFIG" "$BATS_TEST_TMPDIR/before.ini"
+    dsp_apply_defaults
+    cmp -s "$DSP_CONFIG" "$BATS_TEST_TMPDIR/before.ini"
+}
+
 @test "an unsupported platform yields no mapping" {
     dsp_platform_profile miyoomini ""
     unset MINUI_PAD_MAP

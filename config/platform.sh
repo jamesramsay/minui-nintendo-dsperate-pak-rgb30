@@ -90,6 +90,9 @@ DSP_H700_FIXED_GUID='19000000010000000100000000016e01'
 #                      way SDL names them, as name=LABEL pairs, space separated
 #   PROFILE_SUSPEND    the command that suspends to RAM and returns on resume,
 #                      empty to write /sys/power/state directly
+#   PROFILE_DEFAULTS   settings this platform starts with, as section.key=value
+#                      pairs, space separated. Each is written only while the
+#                      config has no value for it, so the player's choice wins
 #   PROFILE_SLOW_SHADERS
 #                      the shader values measured too slow here, as
 #                      colour:<name>, scaling:<name>, pattern:<name> and so on, space
@@ -104,6 +107,7 @@ dsp_platform_profile() {
     PROFILE_ROTATE=""
     PROFILE_LD_DIRS=""
     PROFILE_SUSPEND=""
+    PROFILE_DEFAULTS=""
     # Nothing measured too slow yet, on any platform.
     PROFILE_SLOW_SHADERS=""
 
@@ -167,6 +171,8 @@ dsp_platform_profile() {
         # NextUI's rgb30 suspend script, which saves and restores the codec's
         # mixer state and the radios around the suspend.
         PROFILE_SUSPEND="/mnt/SDCARD/.system/rgb30/bin/suspend"
+        # The Mali-G52 runs DSperate's Vulkan 3D raster (DSP_CMAKE_rgb30).
+        PROFILE_DEFAULTS="video.gpu3d=true"
         ;;
     *)
         PROFILE_INI=""
