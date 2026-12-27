@@ -7,7 +7,7 @@ PUSH_PLATFORM ?= tg5040
 
 SHELL := /bin/bash
 
-PLATFORMS := tg5040 tg5050 h700
+PLATFORMS := tg5040 tg5050 h700 rgb30
 
 # ── Upstream repo and pinned version ──────────────────────────────────────────
 # GPLv3. Bumping this is a deliberate act: read the upstream release notes for
@@ -23,11 +23,17 @@ TG5050_IMAGE := ghcr.io/loveretro/tg5050-toolchain:latest
 # The h700 image is the tg5040 image plus a patched mali-fbdev SDL2 under
 # $PREFIX_LOCAL: same cross compiler, same TrimUI SDK sysroot.
 H700_IMAGE   := ghcr.io/loveretro/h700-toolchain:latest
+# No LoveRetro image exists for rgb30 (NextUI on dArkOS, Debian 13 arm64), so
+# it is built locally from scripts/rgb30-toolchain.Dockerfile: a native trixie
+# build against the device's own glibc and SDL2.
+RGB30_IMAGE  := dsp-rgb30-toolchain:trixie
+RGB30_DOCKERFILE := $(CURDIR)/scripts/rgb30-toolchain.Dockerfile
 
 # ── Platform specific CPU flags ───────────────────────────────────────────────
 TG5040_CPUFLAGS := -mcpu=cortex-a53 -mtune=cortex-a53
 TG5050_CPUFLAGS := -mcpu=cortex-a55 -mtune=cortex-a55
 H700_CPUFLAGS   := -mcpu=cortex-a53 -mtune=cortex-a53
+RGB30_CPUFLAGS  := -mcpu=cortex-a55 -mtune=cortex-a55
 
 # ── ABI ceiling, per platform ─────────────────────────────────────────────────
 # Enforced by scripts/check-abi.sh against the stripped binary.
@@ -43,6 +49,9 @@ H700_CPUFLAGS   := -mcpu=cortex-a53 -mtune=cortex-a53
 TG5040_GLIBC_MAX ?= 2.28
 TG5050_GLIBC_MAX ?= 2.33
 H700_GLIBC_MAX   ?= 2.28
+# rgb30 builds natively in Debian trixie, as dArkOS is, so its ceiling is
+# trixie's glibc. It holds only for dArkOS images on trixie.
+RGB30_GLIBC_MAX  ?= 2.41
 
 # ── Build knobs ───────────────────────────────────────────────────────────────
 # PGO stays off: pgo/aarch64/MANIFEST fingerprints the compiler and flags it was
@@ -72,6 +81,12 @@ CONFIG  := $(ROOT)/config
 PATCHES := $(ROOT)/patches
 OVERLAY := $(ROOT)/overlay
 CROSS   := aarch64-nextui-linux-gnu-
+# The binutils prefix per platform: rgb30 builds natively in Debian, whose
+# binutils carry the plain aarch64-linux-gnu- names.
+CROSS_tg5040 := $(CROSS)
+CROSS_tg5050 := $(CROSS)
+CROSS_h700   := $(CROSS)
+CROSS_rgb30  := aarch64-linux-gnu-
 
 # The vendored MinUI sources the clone rule copies into src/frontend/sdl/, and
 # the ctest suite it copies into tests/. stb_*.h are nothings/stb, unmodified.
@@ -85,6 +100,7 @@ DOCKER_SCRIPT := /build/scripts/docker-env.sh
 DOCKER_RUN_tg5040 := docker run --rm -v $(ROOT):/build $(TG5040_IMAGE) $(DOCKER_SCRIPT)
 DOCKER_RUN_tg5050 := docker run --rm -v $(ROOT):/build $(TG5050_IMAGE) $(DOCKER_SCRIPT)
 DOCKER_RUN_h700   := docker run --rm -v $(ROOT):/build $(H700_IMAGE)   $(DOCKER_SCRIPT)
+DOCKER_RUN_rgb30  := docker run --rm --platform linux/arm64 -v $(ROOT):/build $(RGB30_IMAGE) $(DOCKER_SCRIPT)
 
 # ── Shared CMake cache arguments ──────────────────────────────────────────────
 #
@@ -186,7 +202,13 @@ endef
 build-tg5040: verify-pin ; $(call DSP_BUILD,tg5040,$(TG5040_CPUFLAGS))
 build-tg5050: verify-pin ; $(call DSP_BUILD,tg5050,$(TG5050_CPUFLAGS))
 build-h700:   verify-pin ; $(call DSP_BUILD,h700,$(H700_CPUFLAGS))
-.PHONY: build-tg5040 build-tg5050 build-h700
+build-rgb30:  verify-pin rgb30-image ; $(call DSP_BUILD,rgb30,$(RGB30_CPUFLAGS))
+.PHONY: build-tg5040 build-tg5050 build-h700 build-rgb30
+
+# Docker's layer cache makes this a no-op once the image exists.
+rgb30-image:
+	docker build --platform linux/arm64 -t $(RGB30_IMAGE) -f $(RGB30_DOCKERFILE) $(CURDIR)/scripts
+.PHONY: rgb30-image
 
 # ── Stage: strip, then gate on the exact bytes that ship ──────────────────────
 
@@ -200,7 +222,7 @@ define DSP_STAGE
 	  mkdir -p /build/build/$(1)/staged; \
 	  for b in dsperate dsp-pad-guid; do \
 	    cp /build/build/$(1)/out/$$b /build/build/$(1)/staged/$$b; \
-	    $(CROSS)strip --strip-unneeded /build/build/$(1)/staged/$$b; \
+	    $(CROSS_$(1))strip --strip-unneeded /build/build/$(1)/staged/$$b; \
 	  done'
 	@# build/$(1)/out keeps the unstripped copies for symbolising device crashes.
 	$(DOCKER_RUN_$(1)) /build/scripts/check-abi.sh $(2) \
@@ -210,18 +232,20 @@ endef
 stage-tg5040: build-tg5040 ; $(call DSP_STAGE,tg5040,$(TG5040_GLIBC_MAX))
 stage-tg5050: build-tg5050 ; $(call DSP_STAGE,tg5050,$(TG5050_GLIBC_MAX))
 stage-h700:   build-h700   ; $(call DSP_STAGE,h700,$(H700_GLIBC_MAX))
-.PHONY: stage-tg5040 stage-tg5050 stage-h700
+stage-rgb30:  build-rgb30  ; $(call DSP_STAGE,rgb30,$(RGB30_GLIBC_MAX))
+.PHONY: stage-tg5040 stage-tg5050 stage-h700 stage-rgb30
 
 build: clone verify-pin
 	$(MAKE) stage-tg5040
 	$(MAKE) stage-tg5050
 	$(MAKE) stage-h700
+	$(MAKE) stage-rgb30
 	$(MAKE) test-native
 
 # ── ctest ─────────────────────────────────────────────────────────────────────
 #
 # Built once, in its own directory so the shipping builds never carry
-# DSPERATE_TESTS=ON. One flag set is enough: all three platforms build identical
+# DSPERATE_TESTS=ON. One flag set is enough: every platform builds identical
 # source with identical options and only -mcpu/-mtune differ, which changes
 # scheduling and not semantics. Using the cortex-a53 build keeps the tested
 # binary a strict ARMv8-A baseline.
@@ -294,7 +318,8 @@ endef
 dist-tg5040: stage-tg5040 dist-common ; $(call DSP_DIST,tg5040)
 dist-tg5050: stage-tg5050 dist-common ; $(call DSP_DIST,tg5050)
 dist-h700:   stage-h700   dist-common ; $(call DSP_DIST,h700)
-.PHONY: dist-tg5040 dist-tg5050 dist-h700 dist-common
+dist-rgb30:  stage-rgb30  dist-common ; $(call DSP_DIST,rgb30)
+.PHONY: dist-tg5040 dist-tg5050 dist-h700 dist-rgb30 dist-common
 
 # Platform-independent payload, staged once at the pak root rather than copied
 # per platform: unlike mupen64plus, DSperate takes every data path from its ini,
@@ -339,6 +364,7 @@ dist:
 	$(MAKE) dist-tg5040
 	$(MAKE) dist-tg5050
 	$(MAKE) dist-h700
+	$(MAKE) dist-rgb30
 	@echo "=== dist/$(PAK_NAME).pak/ assembled ==="
 	@find $(DIST) -type f | sort
 	@du -sh $(DIST)

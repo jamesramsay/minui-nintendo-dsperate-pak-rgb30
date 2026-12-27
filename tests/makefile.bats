@@ -50,6 +50,8 @@ load test_helper
 
 @test "the toolchains come from the LoveRetro registry" {
     for p in $(pak_platforms); do
+        # rgb30 has no LoveRetro image; it is built from a Dockerfile (below).
+        [ "$p" = "rgb30" ] && continue
         u="$(echo "$p" | tr '[:lower:]' '[:upper:]')"
         mk "${u}_IMAGE"
         case "$output" in
@@ -57,6 +59,24 @@ load test_helper
         *) return 1 ;;
         esac
     done
+}
+
+@test "rgb30 builds natively in Debian trixie, as dArkOS is" {
+    mk RGB30_DOCKERFILE
+    [ -f "$output" ]
+    grep -q '^FROM --platform=linux/arm64 debian:trixie' "$output"
+    grep -q 'libsdl2-dev' "$output"
+    grep -q '^build-rgb30:.*rgb30-image' "$REPO_ROOT/Makefile"
+    # Debian's binutils, not the NextUI cross prefix.
+    mk CROSS_rgb30
+    [ "$output" = "aarch64-linux-gnu-" ]
+    mk CROSS_h700
+    [ "$output" = "aarch64-nextui-linux-gnu-" ]
+}
+
+@test "the RGB30 builds for its Cortex-A55" {
+    mk RGB30_CPUFLAGS
+    [ "$output" = "-mcpu=cortex-a55 -mtune=cortex-a55" ]
 }
 
 @test "h700 builds for the Cortex-A53 like tg5040, not the A55" {
@@ -222,6 +242,9 @@ load test_helper
     # tg5050 ships a GCC 10.3 toolchain over a glibc 2.33 sysroot.
     mk TG5050_GLIBC_MAX
     [ "$output" = "2.33" ]
+    # rgb30 builds against dArkOS's own Debian trixie glibc.
+    mk RGB30_GLIBC_MAX
+    [ "$output" = "2.41" ]
 }
 
 @test "every patch in patches/ is applied by the clone rule" {

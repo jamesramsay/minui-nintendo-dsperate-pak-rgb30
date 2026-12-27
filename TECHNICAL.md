@@ -20,6 +20,9 @@ Upstream CI builds on `ubuntu-24.04-arm`, glibc 2.39. The devices are at 2.33 (T
 | `tg5040` | `ghcr.io/loveretro/tg5040-toolchain` | GCC 8.3.0 | 2.28 | cortex-a53 |
 | `tg5050` | `ghcr.io/loveretro/tg5050-toolchain` | GCC 10.3.0 | 2.33 | cortex-a55 |
 | `h700` | `ghcr.io/loveretro/h700-toolchain` | GCC 8.3.0 | 2.28 | cortex-a53 |
+| `rgb30` | `dsp-rgb30-toolchain:trixie`, built from `scripts/rgb30-toolchain.Dockerfile` | Debian trixie's GCC, native | 2.41 | cortex-a55 |
+
+NextUI's `rgb30` platform runs on top of dArkOS (Debian 13 for arm64), and there is no LoveRetro image for it. Its image is a plain trixie with `libsdl2-dev`, so the build is native and links the same glibc and SDL2 (2.32) the device has, the way upstream's own CI builds. It sets the variables the LoveRetro images export: an empty `CMAKE_TOOLCHAIN_FILE`, `CROSS_ROOT` as an empty directory (its `include/` on the command line must not be `/usr/include`, which breaks libstdc++'s `#include_next`), `CC` and `READELF`. Debian's binutils use the plain `aarch64-linux-gnu-` prefix, hence `CROSS_<platform>` in the `Makefile`. Its ceiling, 2.41, ties the build to dArkOS images on trixie.
 
 The h700 image is the tg5040 image plus a patched mali-fbdev SDL2 (2.28.5) under `$PREFIX_LOCAL`. That is the SDL2 NextUI installs on those devices, and it is the one the h700 build must link.
 
@@ -154,13 +157,28 @@ node that SDL's keyboard backend does not surface either way. So the module open
 `lid.cpp`. Nothing contends for it — NextUI's keymon opens those nodes read-only without
 `EVIOCGRAB` and handles no power code.
 
-Backlight is one mechanism for all three platforms: `/sys/class/backlight/backlight0/brightness`
-if it is there, otherwise `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS` (`0x102`). That ioctl is what
+Backlight is one mechanism for every platform: `/sys/class/backlight/backlight0/brightness`, or
+`backlight/brightness` as the RGB30 names it, if it is there, otherwise `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS` (`0x102`). That ioctl is what
 NextUI's own `libmsettings` uses on both tg5040 and h700. There is no read side to it, so where
 sysfs cannot be read the module recovers the level from NextUI's `minuisettings.txt` rather than
 waking to a hardcoded guess the user never chose.
 
 `/sys/class/speaker/mute` is TrimUI-only and the write is best effort; h700 has no such node.
+
+After two minutes asleep the module suspends by writing `mem` to `/sys/power/state`, unless
+`MINUI_SUSPEND` names a command to run instead. launch.sh sets it from the profile's
+`PROFILE_SUSPEND`, and only when that file can run. The RGB30 sets it to NextUI's own
+`.system/rgb30/bin/suspend`, which stores the rk817 codec's mixer state with `alsactl` and stops
+Bluetooth before the suspend, puts both back after, and returns once the kernel has resumed.
+
+### The RGB30
+
+The RGB30's pad is the kernel's `retrogame_joypad`. SDL numbers its buttons in evdev keycode order,
+304 to 318 then the d-pad's 544 to 547, so `BTN_MODE` (316) takes b10: it is in the device tree
+but has no button wired to it. That leaves no MENU, so `DSP_MAP_RGB30` makes R3 (b12) `guide` and
+`PROFILE_LABELS` has the pause menu call it R3. The right stick moves the pen and the pen taps on
+L2 or L3, so nothing else wants R3. dArkOS's own `gamecontrollerdb.txt` has the same numbers, but
+names A and B by their labels; the pak's body is positional like every other.
 
 ### The artifact contract
 
@@ -377,4 +395,8 @@ The per-model bodies only matter for pre-rc11 builds and can go once those are n
 - **The volume-key node is unverified.** The MENU+VOL suppression assumes the volume keys arrive as `KEY_VOLUMEUP`/`KEY_VOLUMEDOWN` on an evdev node, which the `minui: volume keys on ...` log line confirms. If a device reports them some other way, MENU+VOL changes the brightness and also opens the pause menu.
 - **The launcher fonts are unverified on hardware.** BPreplay and NextUI's font1 render correctly through stb_truetype on a desktop build. The `pause menu:` log line names the font in use; an empty one falls back to DSperate's 5x7 font.
 - **Spare buttons are mapped only where they have been probed.** The Brick's F1 and F2 report as SDL buttons 9 and 10, the numbers L3 and R3 have on the other TrimUI pads, so the Brick's mapping (`DSP_MAP_TRIMUI_BRICK`) names them `leftstick` and `rightstick` and `PROFILE_LABELS` has the pause menu call them F1 and F2, exported as `MINUI_BUTTON_LABELS`. The Smart Pro family's extra buttons are in no pad mapping yet. `dsp-pad-guid --probe <seconds>` logs every SDL joystick button, hat and axis and every evdev key pressed, with the node it came from; launch.sh runs it for 15 seconds when `probe.txt` sits beside `device.txt`, and removes the trigger. A button SDL reports goes into `config/platform.sh` as `misc1` or `paddle1-4`, or as an unused standard button, with a label when the device names it differently. One that only shows up as an evdev key on a node that is not the pad cannot be put in a GameController mapping at all.
+- **The RGB30 is unverified on hardware.** Which tier opens (DSperate's own KMSDRM page flips are
+  expected, as upstream measures on the RK3566), the pad numbers, which way the right stick's axes
+  run (the old MinUI RGB30 port swapped them), and the suspend through NextUI's script all need a
+  device. `dsp-pad-guid --probe` and the `video:` and `pad mapping:` log lines answer the first two.
 - **Root-owned build output.** Everything under `src/`, `build/` and `dist/` is written as root by the containers, so `make clean` from an unprivileged account can fail. `make clean-docker` does the delete from inside a container.

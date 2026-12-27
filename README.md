@@ -14,8 +14,11 @@ This pak is designed and tested on the following MinUI Platforms and devices:
 - `tg5040`: Trimui Brick (formerly `tg3040`), Trimui Brick Pro and Trimui Smart Pro
 - `tg5050`: Trimui Smart Pro S
 - `h700`: Anbernic RG28XX, RG34XX, RG34XX SP, RG35XX Plus, RG35XX 2024, RG35XX H, RG35XX Pro, RG35XX SP, RG40XX H, RG40XX V, RG Cube XX and RG SP
+- `rgb30`: Powkiddy RGB30, running NextUI on top of dArkOS
 
-Use the correct platform for your device. The `h700` and `tg5050` platforms are provided by NextUI, so those devices need NextUI rather than stock MinUI.
+Use the correct platform for your device. The `h700`, `tg5050` and `rgb30` platforms are provided by NextUI, so those devices need NextUI rather than stock MinUI.
+
+The RGB30 has no MENU button, so on that device R3 (pressing the right stick in) does MENU's job everywhere below, and the pause menu calls it R3.
 
 On `h700`, NextUI rc11 changed the button numbers SDL apps see. The pak detects which numbering the running NextUI uses, so both rc11 and later and earlier releases get the right buttons.
 
@@ -51,7 +54,7 @@ The profiles differ only in how the stylus is driven, which depends on how many 
 
 | Profile | Stylus | Devices |
 | --- | --- | --- |
-| `two-sticks` | Right stick moves the pen | Smart Pro, Smart Pro S, Brick Pro, RG35XX H, RG35XX Pro, RG40XX H, RG Cube XX, RG34XX SP |
+| `two-sticks` | Right stick moves the pen | Smart Pro, Smart Pro S, Brick Pro, RG35XX H, RG35XX Pro, RG40XX H, RG Cube XX, RG34XX SP, RGB30 |
 | `one-stick` | Left stick moves the pen | RG40XX V |
 | `no-sticks` | Hold R2 and use the d-pad | Brick, RG28XX, RG34XX, RG35XX Plus, RG35XX 2024, RG35XX SP, RG SP |
 
@@ -189,7 +192,7 @@ Quitting through the launcher writes a state, and the next launch picks it back 
 
 ## Deep Sleep & Shutdown
 
-Deep sleep is handled by the emulator itself, on all three platforms.
+Deep sleep is handled by the emulator itself, on every platform. On the RGB30 the suspend goes through NextUI's own `suspend` script, which keeps the sound settings across it.
 
 Tap the power button to sleep: the screen and sound go off and the game is held exactly where it was. Tap again to wake. After two minutes asleep the device suspends to RAM to save the battery, and the power button still wakes it.
 
@@ -219,7 +222,7 @@ To find the numbers of buttons the pak does not use yet, create an empty `probe.
 
 ## Development
 
-- `make build` cross-compiles DSperate for all three platforms and runs the upstream unit tests. If Docker runs out of memory, `make build JOBS=4` limits how many compile and link jobs run at once.
+- `make build` cross-compiles DSperate for every platform and runs the upstream unit tests. `make dist-rgb30` builds the RGB30 alone; its build image comes from `scripts/rgb30-toolchain.Dockerfile` rather than the LoveRetro registry. If Docker runs out of memory, `make build JOBS=4` limits how many compile and link jobs run at once.
 - `make test` runs the [bats](https://github.com/bats-core/bats-core) suite in `tests/`.
 - `make lint` runs shellcheck and shfmt.
 - `make screenshots` draws every page of the pause menu, in the MinUI and NextUI looks and at every panel size the pak supports, and a test screen through every shader preset, into `build/screenshots/`. No device is needed.

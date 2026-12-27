@@ -47,6 +47,44 @@ profile_for() {
     [ "$PROFILE_MAP" = "$DSP_MAP_TRIMUI" ]
 }
 
+@test "the RGB30 has two sticks and its own mapping" {
+    profile_for rgb30 rgb30
+    [ "$PROFILE_INI" = "two-sticks" ]
+    [ "$PROFILE_MAP" = "$DSP_MAP_RGB30" ]
+    [ -z "$PROFILE_MAP_FIXED" ]
+}
+
+@test "the RGB30 has no MENU button, so R3 is guide and is named R3" {
+    profile_for rgb30 rgb30
+    case ",$PROFILE_MAP," in
+    *,guide:b12,*) ;;
+    *) return 1 ;;
+    esac
+    # R3 is the modifier, so it is not also the rightstick button.
+    [ "${PROFILE_MAP#*rightstick}" = "$PROFILE_MAP" ]
+    [ "$PROFILE_LABELS" = "guide=R3" ]
+}
+
+@test "the RGB30 mapping is positional over the kernel's keycode order" {
+    # 304 (BTN_SOUTH, labelled B) is b0 and 305 (BTN_EAST, labelled A) is b1.
+    case ",$DSP_MAP_RGB30," in
+    *,a:b0,b:b1,x:b3,y:b2,*) ;;
+    *) return 1 ;;
+    esac
+}
+
+@test "only the RGB30 suspends through its launcher's script" {
+    profile_for rgb30 rgb30
+    [ "$PROFILE_SUSPEND" = "/mnt/SDCARD/.system/rgb30/bin/suspend" ]
+    for p in tg5040:brick tg5040:smartpro tg5050: h700:rg35xxplus h700:rg40xxh; do
+        profile_for "${p%%:*}" "${p##*:}"
+        [ -z "$PROFILE_SUSPEND" ] || {
+            echo "$p unexpectedly suspends through $PROFILE_SUSPEND"
+            return 1
+        }
+    done
+}
+
 @test "the h700 two-stick models take the stick mapping" {
     for d in rg35xxh rg35xxpro rg40xxh rgcubexx rg34xxsp; do
         profile_for h700 "$d"
@@ -106,7 +144,7 @@ profile_for() {
 }
 
 @test "only h700 has a fixed-layout mapping" {
-    for p in tg5040:brick tg5040:smartpro tg5050: miyoomini:; do
+    for p in tg5040:brick tg5040:smartpro tg5050: rgb30:rgb30 miyoomini:; do
         profile_for "${p%%:*}" "${p##*:}"
         [ -z "$PROFILE_MAP_FIXED" ] || {
             echo "$p unexpectedly has $PROFILE_MAP_FIXED"
@@ -116,7 +154,7 @@ profile_for() {
 }
 
 @test "every profile the table can return exists in the pak" {
-    for p in tg5040:brick tg5040:smartpro tg5050: h700:rg28xx h700:rg40xxv h700:rg40xxh h700:; do
+    for p in tg5040:brick tg5040:smartpro tg5050: h700:rg28xx h700:rg40xxv h700:rg40xxh h700: rgb30:rgb30; do
         profile_for "${p%%:*}" "${p##*:}"
         [ -f "$PAK_DIR/configs/$PROFILE_INI.ini" ] || {
             echo "$p -> missing configs/$PROFILE_INI.ini"
@@ -128,7 +166,7 @@ profile_for() {
 @test "only the rg28xx asks for a rotation" {
     profile_for h700 rg28xx
     [ "$PROFILE_ROTATE" = "270" ]
-    for p in tg5040:brick tg5050: h700:rg35xxplus h700:rg40xxh; do
+    for p in tg5040:brick tg5050: h700:rg35xxplus h700:rg40xxh rgb30:rgb30; do
         profile_for "${p%%:*}" "${p##*:}"
         [ -z "$PROFILE_ROTATE" ] || {
             echo "$p unexpectedly rotates"
@@ -138,7 +176,7 @@ profile_for() {
 }
 
 @test "no platform marks a shader slow until it has been measured" {
-    for p in tg5040:brick tg5040:smartpro tg5050: h700:rg35xxplus h700:rg40xxh h700:rg28xx; do
+    for p in tg5040:brick tg5040:smartpro tg5050: h700:rg35xxplus h700:rg40xxh h700:rg28xx rgb30:rgb30; do
         PROFILE_SLOW_SHADERS="stale"
         profile_for "${p%%:*}" "${p##*:}"
         [ -z "$PROFILE_SLOW_SHADERS" ] || {
@@ -155,6 +193,8 @@ profile_for() {
     [ "$PROFILE_LD_DIRS" = "/usr/trimui/lib" ]
     profile_for h700 rg35xxplus
     [ -z "$PROFILE_LD_DIRS" ]
+    profile_for rgb30 rgb30
+    [ -z "$PROFILE_LD_DIRS" ]
 }
 
 @test "an unsupported platform yields no profile at all" {
@@ -165,7 +205,7 @@ profile_for() {
 
 @test "every mapping uses SDL positional names and binds MENU to guide" {
     for m in "$DSP_MAP_TRIMUI" "$DSP_MAP_TRIMUI_NOSTICK" "$DSP_MAP_TRIMUI_BRICK" "$DSP_MAP_H700_STICKS" \
-        "$DSP_MAP_H700_LSTICK" "$DSP_MAP_H700_NOSTICK"; do
+        "$DSP_MAP_H700_LSTICK" "$DSP_MAP_H700_NOSTICK" "$DSP_MAP_RGB30"; do
         [ -n "$m" ]
         # DSperate reads the DS A button from SDL's "b", so both must be present
         # and distinct, and MENU has to be guide for padhotkeys.modifier.
@@ -183,6 +223,7 @@ profile_for() {
     [ "${DSP_MAP_H700_NOSTICK#*leftx}" = "$DSP_MAP_H700_NOSTICK" ]
     [ "${DSP_MAP_TRIMUI#*leftx}" != "$DSP_MAP_TRIMUI" ]
     [ "${DSP_MAP_H700_STICKS#*rightx}" != "$DSP_MAP_H700_STICKS" ]
+    [ "${DSP_MAP_RGB30#*rightx}" != "$DSP_MAP_RGB30" ]
     # The rg40xxv has a left stick but no right one.
     [ "${DSP_MAP_H700_LSTICK#*leftx}" != "$DSP_MAP_H700_LSTICK" ]
     [ "${DSP_MAP_H700_LSTICK#*rightx}" = "$DSP_MAP_H700_LSTICK" ]

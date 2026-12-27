@@ -51,6 +51,21 @@ DSP_MAP_H700_LSTICK='a:b3,b:b4,x:b5,y:b6,back:b9,guide:b11,start:b10,leftshoulde
 # h700 with no sticks: no stick clicks, so L2/R2 sit at 12/13.
 DSP_MAP_H700_NOSTICK='a:b3,b:b4,x:b5,y:b6,back:b9,guide:b11,start:b10,leftshoulder:b7,rightshoulder:b8,lefttrigger:b12,righttrigger:b13,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2'
 
+# RGB30 (rgb30): the kernel's retrogame_joypad, read by dArkOS's SDL2 2.32.
+# SDL numbers the buttons in evdev keycode order: 304-318 give b0-b12 (BTN_MODE
+# 316 is in the device tree, so it takes b10, though nothing is wired to it),
+# then the d-pad's BTN_DPAD_* 544-547 give b13-b16. The sticks are ABS 0/1 and
+# 3/4, so a0-a3. This matches dArkOS's own gamecontrollerdb.txt entry for
+# retrogame_joypad, apart from that entry naming A and B by their labels.
+# The kernel codes are positional (304 is BTN_SOUTH, the button labelled B), so
+# the body is too.
+#
+# There is no MENU button, so R3 (b12) is "guide", as the old MinUI RGB30 port
+# used the stick clicks for MENU. The right stick moves the pen and the pen
+# taps on L2 or L3, so R3 is otherwise unused. PROFILE_LABELS names it R3.
+DSP_MAP_RGB30='a:b0,b:b1,x:b3,y:b2,back:b8,guide:b12,start:b9,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,leftstick:b11,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3'
+DSP_LABELS_RGB30="guide=R3"
+
 # NextUI's h700 SDL reports the built-in pad with this GUID only while its
 # fixed (TrimUI-numbered) layout is active: rc11 and later, unless
 # SDL_JOYSTICK_H700_FIXED_LAYOUT=0. Older builds, that override and any other
@@ -73,6 +88,8 @@ DSP_H700_FIXED_GUID='19000000010000000100000000016e01'
 #   PROFILE_LD_DIRS    extra LD_LIBRARY_PATH entries, space separated
 #   PROFILE_LABELS     the pause menu's names for buttons not labelled the
 #                      way SDL names them, as name=LABEL pairs, space separated
+#   PROFILE_SUSPEND    the command that suspends to RAM and returns on resume,
+#                      empty to write /sys/power/state directly
 #   PROFILE_SLOW_SHADERS
 #                      the shader values measured too slow here, as
 #                      colour:<name>, scaling:<name>, pattern:<name> and so on, space
@@ -86,6 +103,7 @@ dsp_platform_profile() {
     PROFILE_LABELS=""
     PROFILE_ROTATE=""
     PROFILE_LD_DIRS=""
+    PROFILE_SUSPEND=""
     # Nothing measured too slow yet, on any platform.
     PROFILE_SLOW_SHADERS=""
 
@@ -140,6 +158,15 @@ dsp_platform_profile() {
         if [ "$_device" = "rg28xx" ]; then
             PROFILE_ROTATE=270
         fi
+        ;;
+    rgb30)
+        # SDL2 is dArkOS's own, in the default search path.
+        PROFILE_INI="two-sticks"
+        PROFILE_MAP="$DSP_MAP_RGB30"
+        PROFILE_LABELS="$DSP_LABELS_RGB30"
+        # NextUI's rgb30 suspend script, which saves and restores the codec's
+        # mixer state and the radios around the suspend.
+        PROFILE_SUSPEND="/mnt/SDCARD/.system/rgb30/bin/suspend"
         ;;
     *)
         PROFILE_INI=""

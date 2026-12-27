@@ -3,7 +3,7 @@ PAK_DIR="$(dirname "$0")"
 PAK_NAME="$(basename "$PAK_DIR")"
 PAK_NAME="${PAK_NAME%.*}"
 
-SUPPORTED_PLATFORMS="tg5040 tg5050 h700"
+SUPPORTED_PLATFORMS="tg5040 tg5050 h700 rgb30"
 
 # Whole word match against a space separated list. A plain `grep -q "$PLATFORM"`
 # also accepts every substring, so rg35xx and tg50 would both pass.
@@ -107,6 +107,16 @@ dsp_export_pad_mapping() {
     # F1 and F2 are SDL's leftstick and rightstick.
     MINUI_BUTTON_LABELS="${PROFILE_LABELS:-}"
     export MINUI_BUTTON_LABELS
+}
+
+# How DSperate's deep sleep suspends: the platform's own script where it has
+# one, otherwise a direct write to /sys/power/state.
+dsp_export_suspend() {
+    MINUI_SUSPEND=""
+    if [ -n "${PROFILE_SUSPEND:-}" ] && [ -x "$PROFILE_SUSPEND" ]; then
+        MINUI_SUSPEND="$PROFILE_SUSPEND"
+    fi
+    export MINUI_SUSPEND
 }
 
 # A one-off hunt for a device's spare buttons. With probe.txt beside
@@ -453,6 +463,7 @@ main() {
     dsp_mark "pad mapped"
     dsp_probe_buttons
     dsp_export_shaders
+    dsp_export_suspend
 
     # Only on a panel whose rotation SDL cannot tell DSperate about; the fbdev
     # tier writes /dev/fb0 directly. Empty everywhere else.

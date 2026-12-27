@@ -125,6 +125,26 @@ setup_h700_pad() {
     [ "$MINUI_PAD_MAP_FIXED" = "$DSP_MAP_TRIMUI_NOSTICK" ]
 }
 
+@test "rgb30 is a supported platform" {
+    run platform_in_list rgb30 "$SUPPORTED_PLATFORMS"
+    [ "$status" -eq 0 ]
+}
+
+@test "the platform's suspend script is handed on only when it can run" {
+    PROFILE_SUSPEND="$BATS_TEST_TMPDIR/suspend"
+    dsp_export_suspend
+    [ -z "$MINUI_SUSPEND" ]
+
+    printf '#!/bin/sh\nexit 0\n' >"$PROFILE_SUSPEND"
+    chmod +x "$PROFILE_SUSPEND"
+    dsp_export_suspend
+    [ "$MINUI_SUSPEND" = "$PROFILE_SUSPEND" ]
+
+    PROFILE_SUSPEND=""
+    dsp_export_suspend
+    [ -z "$MINUI_SUSPEND" ]
+}
+
 @test "an unsupported platform yields no mapping" {
     dsp_platform_profile miyoomini ""
     unset MINUI_PAD_MAP

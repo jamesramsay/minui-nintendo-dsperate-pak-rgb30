@@ -35,7 +35,12 @@ constexpr u32 DEEP_SLEEP_MS = 120000;
 // Allwinner display engine, the same call NextUI's libmsettings makes on both
 // tg5040 and h700.
 constexpr unsigned long DISP_LCD_SET_BRIGHTNESS = 0x102;
-constexpr const char* BACKLIGHT_SYSFS = "/sys/class/backlight/backlight0/brightness";
+// TrimUI and h700 name the panel backlight backlight0; the RGB30 under dArkOS
+// names it backlight.
+constexpr const char* BACKLIGHT_SYSFS[] = {
+    "/sys/class/backlight/backlight0/brightness",
+    "/sys/class/backlight/backlight/brightness",
+};
 constexpr int BACKLIGHT_FALLBACK = 200;
 
 std::string env_str(const char* name) {
@@ -58,6 +63,12 @@ bool put_text(const std::string& path, const std::string& text) {
 void run_quiet(const char* cmd) {
   // Every helper here is optional, so a missing binary must not print.
   if (std::system(cmd) != 0) { /* best effort */ }
+}
+
+FILE* open_backlight(const char* mode) {
+  for (const char* path : BACKLIGHT_SYSFS)
+    if (FILE* f = std::fopen(path, mode)) return f;
+  return nullptr;
 }
 
 } // namespace
@@ -186,7 +197,7 @@ MinUi::Event MinUi::poll() {
 }
 
 void MinUi::set_backlight(int level) const {
-  if (FILE* f = std::fopen(BACKLIGHT_SYSFS, "w")) {
+  if (FILE* f = open_backlight("w")) {
     std::fprintf(f, "%d", level);
     std::fclose(f);
     return;
@@ -202,7 +213,7 @@ void MinUi::set_backlight(int level) const {
 }
 
 int MinUi::read_backlight() const {
-  if (FILE* f = std::fopen(BACKLIGHT_SYSFS, "r")) {
+  if (FILE* f = open_backlight("r")) {
     int v = 0;
     const bool ok = std::fscanf(f, "%d", &v) == 1;
     std::fclose(f);
@@ -253,10 +264,18 @@ void MinUi::sleep(const std::function<void()>& before, const std::function<void(
     if (wake) break;
 
     if (SDL_GetTicks() - since >= DEEP_SLEEP_MS) {
+      // A platform whose launcher suspends through its own script (the RGB30
+      // keeps the codec's mixer state across a suspend that way) names it in
+      // MINUI_SUSPEND, which returns once the kernel has resumed.
+      const std::string suspend = env_str("MINUI_SUSPEND");
+      if (!suspend.empty()) {
+        run_quiet((suspend + " >/dev/null 2>&1").c_str());
+      } else {
 #ifdef __linux__
-      const int fd = ::open("/sys/power/state", O_WRONLY);
-      if (fd >= 0) { const ssize_t n = write(fd, "mem", 3); (void)n; ::close(fd); }
+        const int fd = ::open("/sys/power/state", O_WRONLY);
+        if (fd >= 0) { const ssize_t n = write(fd, "mem", 3); (void)n; ::close(fd); }
 #endif
+      }
       // Control returns here once the kernel has resumed. Re-arm rather than
       // spinning: a spurious wake goes back down after another full interval.
       since = SDL_GetTicks();

@@ -12,8 +12,14 @@ set -e
 [ -f ~/.bashrc ] && . ~/.bashrc
 
 SYSROOT_DIR=/opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc
-export PKG_CONFIG_PATH="$SYSROOT_DIR/usr/lib/pkgconfig"
-export PKG_CONFIG_SYSROOT_DIR="$SYSROOT_DIR"
+# The rgb30 image builds natively and has no cross sysroot: pkg-config's own
+# search path is already the right one there.
+if [ -d "$SYSROOT_DIR" ]; then
+    export PKG_CONFIG_PATH="$SYSROOT_DIR/usr/lib/pkgconfig"
+    export PKG_CONFIG_SYSROOT_DIR="$SYSROOT_DIR"
+else
+    SYSROOT_DIR="native"
+fi
 
 # The h700 toolchain ships a patched mali-fbdev SDL2 under $PREFIX_LOCAL, and
 # that is the build NextUI installs on the device. Prefer it over the TrimUI SDK
